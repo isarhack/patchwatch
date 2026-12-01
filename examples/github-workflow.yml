@@ -1,0 +1,47 @@
+name: Patchwatch
+
+'on':
+  schedule:
+    - cron: '23 6 * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      fail-on-findings:
+        description: Fail this run if advisories match
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan dependencies
+        id: patchwatch
+        uses: isarhack/patchwatch@v1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          inventory: package-lock.json
+          # watchlist: .github/patchwatch-upstreams.json
+          fail-on-findings: ${{ inputs['fail-on-findings'] && 'true' || 'false' }}
+
+      - name: Save Patchwatch report
+        if: ${{ !cancelled() && steps.patchwatch.outputs.report != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: patchwatch-report
+          path: |
+            ${{ steps.patchwatch.outputs.report }}
+            ${{ steps.patchwatch.outputs.markdown }}
+          if-no-files-found: error
+          retention-days: 30

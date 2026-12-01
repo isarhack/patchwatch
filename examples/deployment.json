@@ -1,0 +1,7 @@
+{
+  "target": "https://example.com",
+  "packages": [
+    {"ecosystem": "npm", "name": "lodash", "version": "4.17.20"},
+    {"ecosystem": "PyPI", "name": "jinja2", "version": "3.1.6"}
+  ]
+}

@@ -1,0 +1,49 @@
+name: Tests
+
+'on':
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Write empty npm lockfile fixture
+        run: |
+          printf '%s\n' '{"lockfileVersion":3,"packages":{"":{}}}' > "$RUNNER_TEMP/patchwatch-test-lock.json"
+
+      - name: Run composite action
+        id: scan
+        uses: ./
+        with:
+          inventory: ${{ runner.temp }}/patchwatch-test-lock.json
+
+      - name: Check report outputs
+        env:
+          REPORT: ${{ steps.scan.outputs.report }}
+          MARKDOWN: ${{ steps.scan.outputs.markdown }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path(os.environ["REPORT"]).read_text(encoding="utf-8"))
+          markdown = Path(os.environ["MARKDOWN"]).read_text(encoding="utf-8")
+          assert report["packages_checked"] == 0
+          assert report["findings"] == []
+          assert "no package versions to check" in markdown
+          PY

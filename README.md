@@ -1,0 +1,65 @@
+# Patchwatch
+
+Patchwatch checks the versions in a repository lockfile or deployment inventory against public vulnerability advisories. It shows the installed version, advisory IDs, and published fixes, and can watch upstream GitHub releases for projects you choose.
+
+## Use in a GitHub Actions workflow
+
+Run Patchwatch after checking out your repository.
+
+```yaml
+- name: Scan dependencies
+  uses: isarhack/patchwatch@v1
+```
+
+Use `isarhack/patchwatch@v1.0.0` to select an exact release. The action requires Bash and Python 3.9 or later, both available on GitHub-hosted Ubuntu runners.
+
+For a complete setup, add the [example workflow](examples/github-workflow.yml) to your repository as `.github/workflows/patchwatch.yml`. It runs daily at 06:23 UTC, on pushes to `main`, and on demand from the Actions tab. Adjust its push filter if you use a different default branch.
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `inventory` | `package-lock.json` | Path to an npm lockfile or deployment inventory in your checkout |
+| `watchlist` | Empty | Path to a JSON list of upstream GitHub repositories to follow |
+| `production-only` | `false` | Exclude npm development-only dependencies |
+| `fail-on-findings` | `false` | Fail the check when the inventory matches an advisory |
+
+Advisory matches appear as warnings by default. A passing badge means the check completed. Scan errors fail the check. To opt in to a strict check in the example workflow, select **Fail this run if advisories match** when starting a manual run.
+
+The action writes a GitHub job summary. The example workflow uploads JSON and Markdown artifacts from its `report` and `markdown` outputs, including when a strict check fails on findings. To track upstream releases, commit a [watchlist](examples/watchlist.json), set its path as the `watchlist` input, and provide `${{ github.token }}` as `GITHUB_TOKEN` to the scan step. Patchwatch uses this token only for the GitHub API.
+
+To show the workflow status in your README, substitute your `OWNER`, `REPO`, and branch in this badge. [GitHub badge documentation](https://docs.github.com/en/actions/how-tos/monitor-workflows/add-a-status-badge)
+
+```markdown
+[![Patchwatch scan status](https://github.com/OWNER/REPO/actions/workflows/patchwatch.yml/badge.svg?branch=main)](https://github.com/OWNER/REPO/actions/workflows/patchwatch.yml)
+```
+
+## Run locally
+
+Python 3.9 or later is required. From this directory, check a repository's npm lockfile with:
+
+```bash
+python3 patchwatch.py --inventory /path/to/repository/package-lock.json
+```
+
+npm lockfile versions 2 and 3 include transitive dependencies. Add `--production-only` to exclude development-only dependencies. For Git-sourced or external local dependencies, supply a deployment inventory with the exact upstream package versions you can identify.
+
+For a website, export the versions from the deployed build and set `target` to the site's URL or name. See [the deployment inventory example](examples/deployment.json). Patchwatch uses `target` as a report label.
+
+```bash
+python3 patchwatch.py \
+  --inventory examples/deployment.json \
+  --watchlist examples/watchlist.json \
+  --report patchwatch-report/patchwatch.json \
+  --markdown patchwatch-report/patchwatch.md
+```
+
+Deployment inventories accept exact package versions for npm, PyPI, Go, crates.io, RubyGems, Maven, NuGet, Packagist, Hex, and Pub. The optional [watchlist](examples/watchlist.json) accepts GitHub `owner/repository` names and reports each project's latest stable GitHub release. Public release queries work anonymously. The CLI uses `GITHUB_TOKEN` for GitHub if you set it.
+
+The advisory check sends package names, ecosystems, and versions to OSV. Fixed versions shown in the report can cover different release lines. Check the linked advisory to choose the fix that applies to your installed version. [OSV API](https://google.github.io/osv.dev/post-v1-querybatch/)
+
+The CLI exits `0` for a completed scan by default, `1` for advisory matches when `--fail-on-findings` is set, and `2` for input, feed, or report errors.
+
+## Run tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```

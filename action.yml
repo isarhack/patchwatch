@@ -1,0 +1,75 @@
+name: Patchwatch
+description: Check a dependency inventory for known vulnerabilities and track upstream releases.
+inputs:
+  inventory:
+    description: Path to an npm lockfile or deployment inventory JSON.
+    default: package-lock.json
+  watchlist:
+    description: Optional path to a JSON list of upstream repositories to watch.
+    default: ''
+  production-only:
+    description: Omit development-only dependencies from an npm lockfile.
+    default: 'false'
+  fail-on-findings:
+    description: Fail the action when the inventory matches an advisory.
+    default: 'false'
+outputs:
+  report:
+    description: Path to the JSON report when a scan produces one.
+    value: ${{ steps.scan.outputs.report }}
+  markdown:
+    description: Path to the Markdown report when a scan produces one.
+    value: ${{ steps.scan.outputs.markdown }}
+runs:
+  using: composite
+  steps:
+    - name: Run Patchwatch
+      id: scan
+      shell: bash
+      env:
+        PATCHWATCH_INVENTORY: ${{ inputs.inventory }}
+        PATCHWATCH_WATCHLIST: ${{ inputs.watchlist }}
+        PATCHWATCH_PRODUCTION_ONLY: ${{ inputs.production-only }}
+        PATCHWATCH_FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+      run: |
+        args=()
+        if [[ -n "$PATCHWATCH_WATCHLIST" ]]; then
+          args+=(--watchlist "$PATCHWATCH_WATCHLIST")
+        fi
+        case "$PATCHWATCH_PRODUCTION_ONLY" in
+          true) args+=(--production-only) ;;
+          false) ;;
+          *) echo 'production-only must be true or false.' >&2; exit 2 ;;
+        esac
+        case "$PATCHWATCH_FAIL_ON_FINDINGS" in
+          true) args+=(--fail-on-findings) ;;
+          false) ;;
+          *) echo 'fail-on-findings must be true or false.' >&2; exit 2 ;;
+        esac
+
+        report_dir="$(mktemp -d "$RUNNER_TEMP/patchwatch.XXXXXXXX")"
+        report="$report_dir/patchwatch.json"
+        markdown="$report_dir/patchwatch.md"
+        status=0
+        python3 "$GITHUB_ACTION_PATH/patchwatch.py" \
+          --inventory "$PATCHWATCH_INVENTORY" \
+          --report "$report" --markdown "$markdown" "${args[@]}" || status=$?
+
+        if [[ -f "$report" && -f "$markdown" ]]; then
+          printf 'report=%s\nmarkdown=%s\n' "$report" "$markdown" >> "$GITHUB_OUTPUT"
+          findings_count=$(python3 -c 'import json, sys; print(len(json.load(sys.stdin)["findings"]))' < "$report")
+          if [[ "$findings_count" -gt 0 ]]; then
+            printf '::warning title=Patchwatch found dependency advisories::%s package/advisory matches. See the run summary and report.\n' "$findings_count"
+          fi
+          if [[ $(wc -c < "$markdown") -le 1048576 ]]; then
+            cat "$markdown" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'The Patchwatch report exceeds the job summary limit. See the report artifact.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+        else
+          echo 'Patchwatch did not produce a complete report. See the scan log.' >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$status" -eq 0 ]]; then
+            status=2
+          fi
+        fi
+        exit "$status"
