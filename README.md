@@ -2,6 +2,43 @@
 
 Patchwatch checks the versions in a repository lockfile or deployment inventory against public vulnerability advisories. It shows the installed version, advisory IDs, and published fixes, and can watch upstream GitHub releases for projects you choose.
 
+## Language support
+
+Patchwatch reads npm v2 and v3 lockfiles directly. Every ecosystem below also accepts a JSON inventory of exact resolved package versions. Include transitive dependencies in the inventory to check them alongside direct dependencies.
+
+| Project | JSON `ecosystem` value |
+| --- | --- |
+| Java, Kotlin, and other JVM projects | `Maven` |
+| JavaScript and TypeScript | `npm` |
+| Python | `PyPI` |
+| Go | `Go` |
+| Rust | `crates.io` |
+| Ruby | `RubyGems` |
+| .NET projects, including C# and F# | `NuGet` |
+| PHP projects using Composer | `Packagist` |
+| Elixir and Erlang | `Hex` |
+| Dart and Flutter | `Pub` |
+
+### Java with Maven or Gradle
+
+Resolve the dependencies for your build and write their exact versions to a Patchwatch JSON inventory. Maven's dependency tree can export JSON for conversion. For Gradle, use the resolved dependencies for the configuration you want to check. Both use `Maven` and `groupId:artifactId` in the inventory. [Maven dependency tree formats](https://maven.apache.org/components/plugins/maven-dependency-plugin/examples/tree-mojo.html)
+
+```json
+{
+  "packages": [
+    {"ecosystem": "Maven", "name": "org.springframework:spring-core", "version": "6.1.13"}
+  ]
+}
+```
+
+Point the action at the generated inventory.
+
+```yaml
+- uses: isarhack/patchwatch@v1
+  with:
+    inventory: patchwatch-inventory.json
+```
+
 ## Use in a GitHub Actions workflow
 
 Run Patchwatch after checking out your repository.
@@ -57,7 +94,7 @@ python3 patchwatch.py \
   --markdown patchwatch-report/patchwatch.md
 ```
 
-Deployment inventories accept exact package versions for npm, PyPI, Go, crates.io, RubyGems, Maven, NuGet, Packagist, Hex, and Pub. The optional [watchlist](examples/watchlist.json) accepts GitHub `owner/repository` names and reports each project's latest stable GitHub release. Public release queries work anonymously. The CLI uses `GITHUB_TOKEN` for GitHub if you set it.
+The optional watchlist accepts GitHub `owner/repository` names and reports each project's latest stable GitHub release. Public release queries work anonymously. The CLI uses `GITHUB_TOKEN` for GitHub if you set it. [Example watchlist](examples/watchlist.json)
 
 The advisory check sends package names, ecosystems, and versions to OSV. Fixed versions shown in the report can cover different release lines. Check the linked advisory to choose the fix that applies to your installed version. [OSV API](https://google.github.io/osv.dev/post-v1-querybatch/)
 
