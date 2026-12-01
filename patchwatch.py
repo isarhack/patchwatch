@@ -21,13 +21,9 @@ def markdown_text(value: str) -> str:
     return re.sub(r"([\\`*_{}\[\]()|~!])", r"\\\1", escape(single_line, quote=False))
 
 
-def render_markdown(report: dict) -> str:
+def render_dependencies(report: dict) -> list[str]:
     findings = report["findings"]
-    releases = report["releases"]
-    lines = ["# Patchwatch", ""]
-    if report["target"]:
-        lines += [f"**Target** {markdown_text(report['target'])}", ""]
-    lines += [
+    lines = [
         f"**Inventory** {markdown_text(report['inventory'])}",
         "",
         f"Checked {report['packages_checked']} unique package versions at {report['checked_at']}.",
@@ -57,6 +53,18 @@ def render_markdown(report: dict) -> str:
         lines.append("OSV returned no known vulnerabilities for these package versions.")
     else:
         lines.append("The inventory contained no package versions to check.")
+    return lines
+
+
+def render_markdown(report: dict) -> str:
+    releases = report["releases"]
+    lines = ["# Patchwatch", ""]
+    if report["target"]:
+        lines += [f"**Target** {markdown_text(report['target'])}", ""]
+    if report["inventory"] is None:
+        lines.append("**Coverage** Upstream releases only")
+    else:
+        lines.extend(render_dependencies(report))
 
     if releases:
         lines += [
@@ -91,7 +99,9 @@ def write_report(path: Path, contents: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--inventory", type=Path, required=True, help="npm lockfile or deployment inventory JSON")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--inventory", type=Path, help="npm lockfile or deployment inventory JSON")
+    mode.add_argument("--releases-only", action="store_true", help="track releases for the configured watchlist")
     parser.add_argument("--production-only", action="store_true", help="exclude npm development-only dependencies")
     parser.add_argument("--watchlist", type=Path, help="JSON list of upstream GitHub repositories to watch")
     parser.add_argument("--report", type=Path, help="write a JSON report")
@@ -105,14 +115,21 @@ def main(argv: list[str] | None = None) -> int:
         if input_paths.intersection(output_paths) or len(output_paths) != len(set(output_paths)):
             raise ValueError("Report paths must be different from each other and from input files")
 
-        target, packages = load_inventory(args.inventory, production_only=args.production_only)
         repositories = load_watchlist(args.watchlist) if args.watchlist else []
-        findings = get_findings(packages)
+        if args.releases_only:
+            if not repositories:
+                raise ValueError("Release-only mode requires a watchlist with at least one repository")
+            if args.production_only or args.fail_on_findings:
+                raise ValueError("--production-only and --fail-on-findings require an inventory scan")
+            target, packages, findings = None, [], []
+        else:
+            target, packages = load_inventory(args.inventory, production_only=args.production_only)
+            findings = get_findings(packages)
         report = {
             "schema_version": 1,
             "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
             "target": target,
-            "inventory": args.inventory.name,
+            "inventory": args.inventory.name if args.inventory else None,
             "production_only": args.production_only,
             "packages_checked": len(packages),
             "findings": findings,
@@ -123,7 +140,10 @@ def main(argv: list[str] | None = None) -> int:
             write_report(args.report, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
         if args.markdown:
             write_report(args.markdown, markdown)
-            print(f"Checked {len(packages)} package versions and found {len(findings)} package/advisory matches.")
+            if args.releases_only:
+                print(f"Checked releases for {len(repositories)} upstream repositories.")
+            else:
+                print(f"Checked {len(packages)} package versions and found {len(findings)} package/advisory matches.")
         else:
             print(markdown, end="")
     except (FeedError, OSError, ValueError) as error:

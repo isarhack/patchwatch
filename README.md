@@ -11,7 +11,7 @@ Run Patchwatch after checking out your repository.
   uses: isarhack/patchwatch@v1
 ```
 
-Use `isarhack/patchwatch@v1.0.0` to select an exact release. The action requires Bash and Python 3.9 or later, both available on GitHub-hosted Ubuntu runners.
+Use `isarhack/patchwatch@v1.1.0` to select an exact release. The action requires Bash and Python 3.9 or later, both available on GitHub-hosted Ubuntu runners.
 
 For a complete setup, add the [example workflow](examples/github-workflow.yml) to your repository as `.github/workflows/patchwatch.yml`. It runs daily at 06:23 UTC, on pushes to `main`, and on demand from the Actions tab. Adjust its push filter if you use a different default branch.
 
@@ -19,12 +19,15 @@ For a complete setup, add the [example workflow](examples/github-workflow.yml) t
 | --- | --- | --- |
 | `inventory` | `package-lock.json` | Path to an npm lockfile or deployment inventory in your checkout |
 | `watchlist` | Empty | Path to a JSON list of upstream GitHub repositories to follow |
+| `releases-only` | `false` | Track upstream releases using the watchlist as the only input |
 | `production-only` | `false` | Exclude npm development-only dependencies |
 | `fail-on-findings` | `false` | Fail the check when the inventory matches an advisory |
 
 Advisory matches appear as warnings by default. A passing badge means the check completed. Scan errors fail the check. To opt in to a strict check in the example workflow, select **Fail this run if advisories match** when starting a manual run.
 
 The action writes a GitHub job summary. The example workflow uploads JSON and Markdown artifacts from its `report` and `markdown` outputs, including when a strict check fails on findings. To track upstream releases, commit a [watchlist](examples/watchlist.json), set its path as the `watchlist` input, and provide `${{ github.token }}` as `GITHUB_TOKEN` to the scan step. Patchwatch uses this token only for the GitHub API.
+
+For projects that have an upstream watchlist and no pinned package inventory, set `releases-only: 'true'` and `watchlist` to the path of a nonempty watchlist. The reports label the coverage as upstream releases. The `production-only` and `fail-on-findings` options apply to inventory scans.
 
 To show the workflow status in your README, substitute your `OWNER`, `REPO`, and branch in this badge. [GitHub badge documentation](https://docs.github.com/en/actions/how-tos/monitor-workflows/add-a-status-badge)
 
@@ -39,6 +42,8 @@ Python 3.9 or later is required. From this directory, check a repository's npm l
 ```bash
 python3 patchwatch.py --inventory /path/to/repository/package-lock.json
 ```
+
+For upstream release monitoring, run `python3 patchwatch.py --releases-only --watchlist examples/watchlist.json`.
 
 npm lockfile versions 2 and 3 include transitive dependencies. Add `--production-only` to exclude development-only dependencies. For Git-sourced or external local dependencies, supply a deployment inventory with the exact upstream package versions you can identify.
 

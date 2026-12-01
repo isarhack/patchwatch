@@ -7,6 +7,9 @@ inputs:
   watchlist:
     description: Optional path to a JSON list of upstream repositories to watch.
     default: ''
+  releases-only:
+    description: Track upstream releases from the watchlist without an inventory scan.
+    default: 'false'
   production-only:
     description: Omit development-only dependencies from an npm lockfile.
     default: 'false'
@@ -29,10 +32,16 @@ runs:
       env:
         PATCHWATCH_INVENTORY: ${{ inputs.inventory }}
         PATCHWATCH_WATCHLIST: ${{ inputs.watchlist }}
+        PATCHWATCH_RELEASES_ONLY: ${{ inputs.releases-only }}
         PATCHWATCH_PRODUCTION_ONLY: ${{ inputs.production-only }}
         PATCHWATCH_FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
       run: |
         args=()
+        case "$PATCHWATCH_RELEASES_ONLY" in
+          true) args+=(--releases-only) ;;
+          false) args+=(--inventory "$PATCHWATCH_INVENTORY") ;;
+          *) echo 'releases-only must be true or false.' >&2; exit 2 ;;
+        esac
         if [[ -n "$PATCHWATCH_WATCHLIST" ]]; then
           args+=(--watchlist "$PATCHWATCH_WATCHLIST")
         fi
@@ -52,7 +61,6 @@ runs:
         markdown="$report_dir/patchwatch.md"
         status=0
         python3 "$GITHUB_ACTION_PATH/patchwatch.py" \
-          --inventory "$PATCHWATCH_INVENTORY" \
           --report "$report" --markdown "$markdown" "${args[@]}" || status=$?
 
         if [[ -f "$report" && -f "$markdown" ]]; then

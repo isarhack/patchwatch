@@ -150,6 +150,35 @@ class PatchwatchTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_watchlist(path)
 
+    def test_release_only_reports_watchlist_without_querying_osv(self):
+        watchlist = self.write_json("watchlist.json", {"repositories": ["php/php-src"]})
+        report_path = self.directory / "report.json"
+        release = {"tag_name": "php-8.5.0", "published_at": "2025-11-20T12:00:00Z"}
+        args = ["--releases-only", "--watchlist", str(watchlist), "--report", str(report_path)]
+        with patch("feeds._request_json", return_value=release) as request, contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(args), 0)
+            self.assertIn("Upstream releases only", out.getvalue())
+            self.assertNotIn("Known dependency vulnerabilities", out.getvalue())
+        request.assert_called_once_with("https://api.github.com/repos/php/php-src/releases/latest", allow_missing=True)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertIsNone(report["inventory"])
+        self.assertEqual(report["packages_checked"], 0)
+        self.assertEqual(report["findings"], [])
+        self.assertEqual(report["releases"][0]["tag"], "php-8.5.0")
+
+    def test_release_only_requires_upstreams_and_rejects_strict_mode(self):
+        watchlist = self.write_json("watchlist.json", {"repositories": ["php/php-src"]})
+        cases = (
+            (["--releases-only"], "requires a watchlist"),
+            (["--releases-only", "--watchlist", str(watchlist), "--fail-on-findings"], "require an inventory scan"),
+        )
+        for args, message in cases:
+            with self.subTest(args=args):
+                with patch("feeds._request_json") as request, contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(main(args), 2)
+                    self.assertIn(message, err.getvalue())
+                request.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
