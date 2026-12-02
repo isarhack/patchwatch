@@ -48,7 +48,7 @@ Run Patchwatch after checking out your repository.
   uses: isarhack/patchwatch@v1
 ```
 
-Use `isarhack/patchwatch@v1.1.0` to select an exact release. The action requires Bash and Python 3.9 or later, both available on GitHub-hosted Ubuntu runners.
+Use `isarhack/patchwatch@v1.2.0` to select an exact release. The action requires Bash and Python 3.9 or later, both available on GitHub-hosted Ubuntu runners.
 
 For a complete setup, add the [example workflow](examples/github-workflow.yml) to your repository as `.github/workflows/patchwatch.yml`. It runs daily at 06:23 UTC, on pushes to `main`, and on demand from the Actions tab. Adjust its push filter if you use a different default branch.
 
@@ -70,6 +70,39 @@ To show the workflow status in your README, substitute your `OWNER`, `REPO`, and
 
 ```markdown
 [![Patchwatch scan status](https://github.com/OWNER/REPO/actions/workflows/patchwatch.yml/badge.svg?branch=main)](https://github.com/OWNER/REPO/actions/workflows/patchwatch.yml)
+```
+
+## Fix Tracker
+
+Fix Tracker checks exact dependency versions against published OSV advisories. For matched advisories, it looks for their IDs or aliases in recent default-branch commit messages and in the titles or descriptions of open pull requests. The report links to matching activity so you can review whether a change addresses an advisory.
+
+Give the workflow `contents: read` and `pull-requests: read` permissions. Run this step after checkout and pass the token to the step. The example workflow also uploads the `report` and `markdown` outputs as artifacts. [Fix Tracker example workflow](examples/github-workflow-fix-tracker.yml)
+
+```yaml
+- name: Track advisory references
+  uses: isarhack/patchwatch/fix-tracker@v1.2.0
+  env:
+    GITHUB_TOKEN: ${{ github.token }}
+```
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `inventory` | `package-lock.json` | Path to an npm lockfile or JSON inventory in your checkout |
+| `dependency` | Empty | Check only the package with this exact name, such as `lodash` or `org.springframework:spring-core` |
+| `lookback-days` | `30` | Commit lookback, from 1 to 90 days |
+
+When the inventory matches an advisory, Fix Tracker checks up to 100 commits in the lookback window and 100 open pull requests, ordered by most recent update.
+
+Run the tracker locally with the same inventory and a token that can read the repository.
+
+```bash
+python3 fix_tracker.py \
+  --repository owner/repo \
+  --inventory /path/to/repository/package-lock.json \
+  --dependency lodash \
+  --lookback-days 30 \
+  --report patchwatch-report/fix-tracker.json \
+  --markdown patchwatch-report/fix-tracker.md
 ```
 
 ## Run locally

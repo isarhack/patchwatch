@@ -1,0 +1,59 @@
+name: Patchwatch Fix Tracker
+description: Match known dependency advisories to references in recent commits and open pull requests.
+inputs:
+  inventory:
+    description: Path to an npm lockfile or deployment inventory JSON.
+    default: package-lock.json
+  dependency:
+    description: Optional exact package name from the inventory.
+    default: ''
+  lookback-days:
+    description: Days of default-branch commit history to check, from 1 to 90.
+    default: '30'
+outputs:
+  report:
+    description: Path to the JSON report.
+    value: ${{ steps.track.outputs.report }}
+  markdown:
+    description: Path to the Markdown report.
+    value: ${{ steps.track.outputs.markdown }}
+runs:
+  using: composite
+  steps:
+    - name: Run Fix Tracker
+      id: track
+      shell: bash
+      env:
+        FIX_TRACKER_INVENTORY: ${{ inputs.inventory }}
+        FIX_TRACKER_DEPENDENCY: ${{ inputs.dependency }}
+        FIX_TRACKER_LOOKBACK_DAYS: ${{ inputs.lookback-days }}
+      run: |
+        args=()
+        if [[ -n "$FIX_TRACKER_DEPENDENCY" ]]; then
+          args+=("--dependency=$FIX_TRACKER_DEPENDENCY")
+        fi
+
+        report_dir="$(mktemp -d "$RUNNER_TEMP/patchwatch-fix-tracker.XXXXXXXX")"
+        report="$report_dir/fix-tracker.json"
+        markdown="$report_dir/fix-tracker.md"
+        status=0
+        python3 "$GITHUB_ACTION_PATH/../fix_tracker.py" \
+          "--repository=$GITHUB_REPOSITORY" \
+          "--inventory=$FIX_TRACKER_INVENTORY" \
+          "--lookback-days=$FIX_TRACKER_LOOKBACK_DAYS" \
+          --report "$report" --markdown "$markdown" "${args[@]}" || status=$?
+
+        if [[ -f "$report" && -f "$markdown" ]]; then
+          printf 'report=%s\nmarkdown=%s\n' "$report" "$markdown" >> "$GITHUB_OUTPUT"
+          if [[ $(wc -c < "$markdown") -le 1048576 ]]; then
+            cat "$markdown" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'The Fix Tracker report exceeds the job summary limit. See the report artifact.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+        else
+          echo 'Fix Tracker could not produce a complete report. See the run log.' >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$status" -eq 0 ]]; then
+            status=2
+          fi
+        fi
+        exit "$status"

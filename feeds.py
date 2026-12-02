@@ -34,7 +34,9 @@ class _RejectRedirects(HTTPRedirectHandler):
         return None
 
 
-def _request_json(url: str, *, payload: dict | None = None, allow_missing: bool = False) -> dict | None:
+def _request_json(
+    url: str, *, payload: dict | None = None, allow_missing: bool = False, expected_type: type = dict
+) -> dict | list | None:
     headers = {"User-Agent": "Patchwatch/1.0", "Accept": "application/json"}
     source = "OSV"
     if url.startswith(f"{GITHUB_API}/"):
@@ -70,7 +72,7 @@ def _request_json(url: str, *, payload: dict | None = None, allow_missing: bool 
         body = json.loads(raw)
     except (ValueError, RecursionError) as exc:
         raise FeedError(f"{source} returned malformed JSON.") from exc
-    if not isinstance(body, dict):
+    if not isinstance(body, expected_type):
         raise FeedError(f"{source} returned an unexpected response.")
     return body
 
@@ -185,16 +187,22 @@ def get_findings(packages: list[Package]) -> list[dict]:
     return findings
 
 
+def validate_repository(name: str, *, label: str = "Repository") -> str:
+    """Validate a repository name before using it as a GitHub URL path."""
+    if not isinstance(name, str) or not REPOSITORY_NAME.fullmatch(name):
+        raise ValueError(f"{label} must be a GitHub owner/repository name.")
+    repository = name.split("/", 1)[1]
+    if repository in {".", ".."} or repository.lower().endswith(".git"):
+        raise ValueError(f"{label} must be a GitHub owner/repository name.")
+    return name
+
+
 def _validated_repositories(repositories: object) -> list[str]:
     if not isinstance(repositories, list):
         raise ValueError("The watchlist repositories field must be an array of owner/repository names.")
     unique_names = {}
     for index, name in enumerate(repositories, start=1):
-        if not isinstance(name, str) or not REPOSITORY_NAME.fullmatch(name):
-            raise ValueError(f"Watchlist entry {index} must be a GitHub owner/repository name.")
-        repository = name.split("/", 1)[1]
-        if repository in {".", ".."} or repository.lower().endswith(".git"):
-            raise ValueError(f"Watchlist entry {index} must be a GitHub owner/repository name.")
+        name = validate_repository(name, label=f"Watchlist entry {index}")
         unique_names.setdefault(name.lower(), name)
     return list(unique_names.values())
 

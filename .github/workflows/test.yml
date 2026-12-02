@@ -47,3 +47,31 @@ jobs:
           assert report["findings"] == []
           assert "no package versions to check" in markdown
           PY
+
+      - name: Run Fix Tracker composite action
+        id: fixes
+        uses: ./fix-tracker
+        with:
+          inventory: ${{ runner.temp }}/patchwatch-test-lock.json
+
+      - name: Check Fix Tracker report outputs
+        env:
+          REPORT: ${{ steps.fixes.outputs.report }}
+          MARKDOWN: ${{ steps.fixes.outputs.markdown }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path(os.environ["REPORT"]).read_text(encoding="utf-8"))
+          markdown = Path(os.environ["MARKDOWN"]).read_text(encoding="utf-8")
+          activity = report["activity"]
+          assert report["findings"] == []
+          assert activity["commits_checked"] == 0
+          assert activity["pull_requests_checked"] == 0
+          assert activity["commits"] == []
+          assert activity["pull_requests"] == []
+          assert activity["limit_per_kind"] == 100
+          assert "Fix Tracker" in markdown
+          PY
